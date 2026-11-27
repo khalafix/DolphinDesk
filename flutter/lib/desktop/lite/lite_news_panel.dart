@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_windows/webview_windows.dart';
 
 import 'lite_config.dart';
-import 'lite_news.dart';
 import 'lite_theme.dart';
 
+/// Shows the configured company page inside the panel, like an iframe, using
+/// the Edge WebView2 runtime that Windows 10/11 already ship.
 class LiteNewsPanel extends StatefulWidget {
   final String lang;
 
@@ -16,55 +18,95 @@ class LiteNewsPanel extends StatefulWidget {
   State<LiteNewsPanel> createState() => _LiteNewsPanelState();
 }
 
-class _LiteNewsPanelState extends State<LiteNewsPanel> {
-  static const _refreshEvery = Duration(minutes: 10);
+enum _PageState { off, starting, unsupported, ready, failed }
 
+class _LiteNewsPanelState extends State<LiteNewsPanel> {
   late final Uri? _url = liteNewsUrl();
-  List<LiteNewsItem>? _items;
+  final _controller = WebviewController();
+  final _subscriptions = <StreamSubscription>[];
+  bool _initStarted = false;
+  _PageState _state = _PageState.starting;
   bool _loading = false;
-  bool _failed = false;
-  Timer? _timer;
+  bool _canGoBack = false;
 
   String t(String key) => liteText(widget.lang, key);
 
   @override
   void initState() {
     super.initState();
-    if (_url != null) {
-      _load();
-      _timer = Timer.periodic(_refreshEvery, (_) => _load());
+    if (_url == null) {
+      _state = _PageState.off;
+    } else {
+      _start(_url!);
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    for (final s in _subscriptions) {
+      s.cancel();
+    }
+    // The controller's dispose awaits initialization, which may have failed.
+    if (_initStarted) _controller.dispose().catchError((_) {});
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final url = _url;
-    if (url == null || _loading) return;
-    setState(() => _loading = true);
+  void _setState(_PageState state) {
+    if (mounted) setState(() => _state = state);
+  }
+
+  Future<void> _start(Uri url) async {
     try {
-      final items = await fetchLiteNews(url);
-      if (mounted) {
-        setState(() {
-          _items = items;
-          _failed = false;
-        });
+      if (await WebviewController.getWebViewVersion() == null) {
+        _setState(_PageState.unsupported);
+        return;
       }
+      if (!mounted) return;
+      _initStarted = true;
+      await _controller.initialize();
+      if (!mounted) return;
+      _subscriptions.addAll([
+        _controller.loadingState.listen((s) {
+          if (mounted) setState(() => _loading = s == LoadingState.loading);
+        }),
+        _controller.historyChanged.listen((h) {
+          if (mounted) setState(() => _canGoBack = h.canGoBack);
+        }),
+        _controller.onLoadError.listen((e) {
+          // Superseded navigations (redirects, a second click) report this.
+          if (e == WebErrorStatus.WebErrorStatusOperationCanceled) return;
+          debugPrint('company page: failed to load: $e');
+          _setState(_PageState.failed);
+        }),
+      ]);
+      await _controller.setBackgroundColor(Colors.transparent);
+      await _controller
+          .setPopupWindowPolicy(WebviewPopupWindowPolicy.sameWindow);
+      await _controller.loadUrl(url.toString());
+      _setState(_PageState.ready);
     } catch (e) {
-      debugPrint('company news: failed to load $url: $e');
-      if (mounted) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      debugPrint('company page: WebView2 unavailable: $e');
+      _setState(_PageState.unsupported);
     }
+  }
+
+  Future<void> _home() async {
+    final url = _url;
+    if (url == null || !_controller.value.isInitialized) return;
+    _setState(_PageState.ready);
+    await _controller.loadUrl(url.toString());
+  }
+
+  void _openInBrowser() {
+    final url = _url;
+    if (url != null) launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
   @override
   Widget build(BuildContext context) {
     final p = LitePalette.of(context);
+    final webReady =
+        _state == _PageState.ready || _state == _PageState.failed;
     return Container(
       decoration: BoxDecoration(
         color: p.panel,
@@ -74,7 +116,7 @@ class _LiteNewsPanelState extends State<LiteNewsPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 8, 12),
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 8, 8),
             child: Row(
               children: [
                 Icon(Icons.campaign_rounded, size: 20, color: p.primary),
@@ -86,13 +128,14 @@ class _LiteNewsPanelState extends State<LiteNewsPanel> {
                           fontWeight: FontWeight.w700,
                           color: p.text)),
                 ),
+                if (webReady && _canGoBack)
+                  _headerButton(p, Icons.arrow_back_rounded, t('back'),
+                      () => _controller.goBack()),
+                if (webReady)
+                  _headerButton(p, Icons.refresh_rounded, t('refresh'), _home),
                 if (_url != null)
-                  IconButton(
-                    tooltip: t('refresh'),
-                    splashRadius: 18,
-                    onPressed: _loading ? null : _load,
-                    icon: Icon(Icons.refresh_rounded, size: 20, color: p.muted),
-                  ),
+                  _headerButton(p, Icons.open_in_new_rounded,
+                      t('open_in_browser'), _openInBrowser),
               ],
             ),
           ),
@@ -103,39 +146,60 @@ class _LiteNewsPanelState extends State<LiteNewsPanel> {
     );
   }
 
-  Widget _buildBody(LitePalette p) {
-    final items = _items;
-    if (_url == null) {
-      return _message(p, Icons.newspaper_rounded, t('news_off'));
-    }
-    if (items == null) {
-      return _failed
-          ? _message(p, Icons.cloud_off_rounded, t('news_unavailable'),
-              hint: t('news_unavailable_hint'), retry: true)
-          : _skeleton(p);
-    }
-    if (items.isEmpty) {
-      return _message(p, Icons.inbox_rounded, t('news_empty'));
-    }
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (_failed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(t('news_stale'),
-                style: TextStyle(fontSize: 12, color: p.warning)),
-          ),
-        for (final item in items) ...[
-          _NewsCard(item: item, palette: p, readMore: t('read_more')),
-          const SizedBox(height: 12),
-        ],
-      ],
+  Widget _headerButton(
+      LitePalette p, IconData icon, String tooltip, VoidCallback onPressed) {
+    return IconButton(
+      tooltip: tooltip,
+      splashRadius: 18,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20, color: p.muted),
     );
   }
 
+  Widget _buildBody(LitePalette p) {
+    switch (_state) {
+      case _PageState.off:
+        return _message(p, Icons.public_rounded, t('news_off'));
+      case _PageState.starting:
+        return const Center(
+            child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2)));
+      case _PageState.unsupported:
+        return _message(p, Icons.web_rounded, t('webview_missing'),
+            hint: t('webview_missing_hint'),
+            action: (t('open_in_browser'), _openInBrowser));
+      case _PageState.ready:
+      case _PageState.failed:
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Webview(
+              _controller,
+              permissionRequested: (url, kind, isUserInitiated) async =>
+                  WebviewPermissionDecision.deny,
+            ),
+            if (_loading)
+              const Align(
+                alignment: Alignment.topCenter,
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            if (_state == _PageState.failed)
+              ColoredBox(
+                color: p.panel,
+                child: _message(
+                    p, Icons.cloud_off_rounded, t('news_unavailable'),
+                    hint: t('news_unavailable_hint'),
+                    action: (t('retry'), _home)),
+              ),
+          ],
+        );
+    }
+  }
+
   Widget _message(LitePalette p, IconData icon, String title,
-      {String? hint, bool retry = false}) {
+      {String? hint, (String, VoidCallback)? action}) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
@@ -154,134 +218,21 @@ class _LiteNewsPanelState extends State<LiteNewsPanel> {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, color: p.muted)),
             ],
-            if (retry) ...[
+            if (action != null) ...[
               const SizedBox(height: 16),
               OutlinedButton(
-                onPressed: _loading ? null : _load,
+                onPressed: action.$2,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: p.primary,
                   side: BorderSide(color: p.border),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
-                child: Text(t('retry')),
+                child: Text(action.$1),
               ),
             ],
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _skeleton(LitePalette p) {
-    Widget bar(double widthFactor, double height) => FractionallySizedBox(
-          alignment: AlignmentDirectional.centerStart,
-          widthFactor: widthFactor,
-          child: Container(
-            height: height,
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              color: p.border.withOpacity(0.7),
-              borderRadius: BorderRadius.circular(6),
-            ),
-          ),
-        );
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      physics: const NeverScrollableScrollPhysics(),
-      children: [
-        for (var i = 0; i < 3; i++)
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            decoration: p.cardDecoration(radius: 14),
-            child: Column(children: [
-              bar(0.3, 10),
-              bar(0.85, 14),
-              bar(1, 10),
-              bar(0.6, 10),
-            ]),
-          ),
-      ],
-    );
-  }
-}
-
-class _NewsCard extends StatelessWidget {
-  final LiteNewsItem item;
-  final LitePalette palette;
-  final String readMore;
-
-  const _NewsCard(
-      {required this.item, required this.palette, required this.readMore});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = palette;
-    final link = item.link;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      decoration: p.cardDecoration(radius: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (item.tag.isNotEmpty || item.date.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  if (item.tag.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: p.primarySoft,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(item.tag,
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: p.primary)),
-                    ),
-                  const Spacer(),
-                  if (item.date.isNotEmpty)
-                    Text(item.date,
-                        textDirection: textDirectionOf(item.date),
-                        style: TextStyle(fontSize: 11.5, color: p.muted)),
-                ],
-              ),
-            ),
-          if (item.title.isNotEmpty)
-            Text(item.title,
-                textDirection: textDirectionOf(item.title),
-                style: TextStyle(
-                    fontSize: 14.5,
-                    height: 1.5,
-                    fontWeight: FontWeight.w700,
-                    color: p.text)),
-          if (item.summary.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(item.summary,
-                  textDirection: textDirectionOf(item.summary),
-                  maxLines: 6,
-                  overflow: TextOverflow.ellipsis,
-                  style:
-                      TextStyle(fontSize: 13, height: 1.65, color: p.muted)),
-            ),
-          if (link != null)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                onPressed: () =>
-                    launchUrl(link, mode: LaunchMode.externalApplication),
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: Text(readMore),
-                style: TextButton.styleFrom(foregroundColor: p.primary),
-              ),
-            ),
-        ],
       ),
     );
   }

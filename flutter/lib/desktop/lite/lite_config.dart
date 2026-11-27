@@ -7,9 +7,11 @@ import 'package:flutter_hbb/models/platform_model.dart';
 /// Build with `--dart-define=DOLPHINDESK_LITE=true` to get the customer-only UI.
 const bool isDolphinDeskLite = bool.fromEnvironment('DOLPHINDESK_LITE');
 
-/// Build-time default for the news feed; the `dolphindesk-news-url` option
-/// (custom client settings or `--option`) overrides it without a rebuild.
-const String _kBuildNewsUrl = String.fromEnvironment('DOLPHINDESK_NEWS_URL');
+/// Build-time default for the company page shown in the side panel; the
+/// `dolphindesk-news-url` option (custom client settings or `--option`)
+/// overrides it without a rebuild.
+const String _kBuildNewsUrl = String.fromEnvironment('DOLPHINDESK_NEWS_URL',
+    defaultValue: 'https://dolphindesk.ir/news/app');
 const String kOptionLiteNewsUrl = 'dolphindesk-news-url';
 
 Uri? liteNewsUrl() {
@@ -17,7 +19,7 @@ Uri? liteNewsUrl() {
   return parseLiteNewsUrl(configured.isNotEmpty ? configured : _kBuildNewsUrl);
 }
 
-/// Only HTTPS is accepted so the feed cannot be swapped in transit.
+/// Only HTTPS is accepted so the page cannot be swapped in transit.
 Uri? parseLiteNewsUrl(String raw) {
   final uri = Uri.tryParse(raw.trim());
   if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
@@ -34,20 +36,6 @@ const _rtlLanguages = {'fa', 'ar', 'he', 'ur'};
 
 TextDirection liteDirection(String lang) =>
     _rtlLanguages.contains(lang) ? TextDirection.rtl : TextDirection.ltr;
-
-final _rtlChar = RegExp(r'[֐-ࣿיִ-﷿ﹰ-﻿]');
-final _ltrChar = RegExp(r'[A-Za-zÀ-ɏ]');
-
-/// Direction of the first strong character, so a Persian headline in an
-/// English UI (or the reverse) still aligns and wraps correctly.
-TextDirection? textDirectionOf(String text) {
-  for (final rune in text.runes) {
-    final ch = String.fromCharCode(rune);
-    if (_rtlChar.hasMatch(ch)) return TextDirection.rtl;
-    if (_ltrChar.hasMatch(ch)) return TextDirection.ltr;
-  }
-  return null;
-}
 
 const _en = <String, String>{
   'subtitle': 'Remote support',
@@ -73,13 +61,15 @@ const _en = <String, String>{
   'install': 'Install',
   'news': 'Dolphin News',
   'refresh': 'Refresh',
-  'news_unavailable': 'News is unavailable right now',
-  'news_unavailable_hint': 'We\'ll try again shortly.',
-  'news_stale': 'Couldn\'t refresh. Showing earlier news.',
-  'news_empty': 'No news yet',
+  'news_unavailable': 'The page couldn\'t be loaded',
+  'news_unavailable_hint': 'Check your internet connection and try again.',
   'news_off': 'Dolphin news isn\'t set up yet',
   'retry': 'Try again',
-  'read_more': 'Read more',
+  'back': 'Back',
+  'open_in_browser': 'Open in browser',
+  'webview_missing': 'This page can\'t be shown here',
+  'webview_missing_hint':
+      'Microsoft Edge WebView2 Runtime isn\'t installed. You can open the page in your browser.',
 };
 
 const _fa = <String, String>{
@@ -106,13 +96,15 @@ const _fa = <String, String>{
   'install': 'نصب',
   'news': 'اخبار شرکت',
   'refresh': 'به‌روزرسانی',
-  'news_unavailable': 'در حال حاضر دریافت اخبار ممکن نیست',
-  'news_unavailable_hint': 'کمی بعد دوباره تلاش می‌کنیم.',
-  'news_stale': 'به‌روزرسانی انجام نشد؛ اخبار قبلی نمایش داده می‌شود.',
-  'news_empty': 'هنوز خبری منتشر نشده است',
+  'news_unavailable': 'صفحه بارگذاری نشد',
+  'news_unavailable_hint': 'اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.',
   'news_off': 'بخش اخبار هنوز تنظیم نشده است',
   'retry': 'تلاش دوباره',
-  'read_more': 'ادامه مطلب',
+  'back': 'بازگشت',
+  'open_in_browser': 'باز کردن در مرورگر',
+  'webview_missing': 'نمایش این صفحه در برنامه ممکن نیست',
+  'webview_missing_hint':
+      'Microsoft Edge WebView2 Runtime روی این رایانه نصب نیست. می‌توانید صفحه را در مرورگر باز کنید.',
 };
 
 String liteText(String lang, String key) =>

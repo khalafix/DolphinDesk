@@ -1003,9 +1003,11 @@ def build_flutter_windows(version, features, skip_portable_pack):
                   './rustdesk_portable.exe')
     print(
         f'output location: {os.path.abspath(os.curdir)}/rustdesk_portable.exe')
-    os.replace('./rustdesk_portable.exe', f'./{binary_name}-{version}-install.exe')
+    output_name = ('dolphindesk.exe' if binary_name.lower() == 'dolphindesk'
+                   else f'{binary_name}-{version}-install.exe')
+    os.replace('./rustdesk_portable.exe', f'./{output_name}')
     print(
-        f'output location: {os.path.abspath(os.curdir)}/{binary_name}-{version}-install.exe')
+        f'output location: {os.path.abspath(os.curdir)}/{output_name}')
 
 
 def main():

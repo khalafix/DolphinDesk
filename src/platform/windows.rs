@@ -101,6 +101,7 @@ pub(crate) mod installer_files;
 mod installer_handoff;
 mod installer_shell;
 mod verified_update;
+pub(crate) mod dolphindesk_update;
 mod msi_registry;
 pub(crate) use acl::current_process_user_sid_string;
 pub use acl::{
