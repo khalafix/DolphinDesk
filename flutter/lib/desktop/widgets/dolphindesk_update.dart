@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
@@ -15,11 +14,9 @@ import 'package:path_provider/path_provider.dart';
 import 'dolphindesk_update_handoff.dart';
 import 'dolphindesk_update_manifest.dart';
 
-const _manifestUrl = String.fromEnvironment('DOLPHINDESK_UPDATE_URL',
-    defaultValue: 'https://dolphindesk.ir/last-version');
 const _certificate = String.fromEnvironment('DOLPHINDESK_UPDATE_CERT_SHA256');
 
-String _text(String en, String fa) {
+String dolphinUpdateText(String en, String fa) {
   final lang = bind.mainGetLocalOption(key: kCommConfKeyLang);
   return (lang == 'fa' ||
           ((lang.isEmpty || lang == 'default') &&
@@ -42,60 +39,26 @@ Future<HttpClientResponse> _get(HttpClient client, Uri uri) async {
   return response;
 }
 
-Future<void> checkDolphinDeskUpdate(bool Function() isMounted) async {
-  if (!isWindows ||
-      bind.mainGetAppNameSync() != 'DolphinDesk' ||
-      bind.mainGetLocalOption(key: kOptionEnableCheckUpdate) == 'N' ||
-      _manifestUrl.isEmpty) return;
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-  DolphinUpdateManifest manifest;
-  try {
-    await Future<void>.delayed(const Duration(seconds: 3));
-    if (!isMounted() || !await _canUpdate()) return;
-    final uri = dolphinUpdateUri(_manifestUrl);
-    final response = await _get(client, uri);
-    final bytes = BytesBuilder();
-    await for (final chunk in response.timeout(const Duration(seconds: 20))) {
-      if (bytes.length + chunk.length > 64 * 1024) {
-        throw const FormatException('Update manifest is too large');
-      }
-      bytes.add(chunk);
-    }
-    final arch = Abi.current() == Abi.windowsX64
-        ? 'x86_64'
-        : Abi.current() == Abi.windowsArm64
-            ? 'aarch64'
-            : 'x86';
-    manifest =
-        DolphinUpdateManifest.parse(utf8.decode(bytes.takeBytes()), uri, arch);
-    if (!manifest.isNewerThan(version) || !isMounted() || !await _canUpdate()) {
-      return;
-    }
-  } catch (error) {
-    debugPrint('DolphinDesk update check failed: $error');
-    return;
-  } finally {
-    client.close(force: true);
+Future<DolphinUpdateManifest> requiredDolphinDeskRelease() async {
+  final response =
+      jsonDecode(await bind.mainGetCommon(key: 'dolphindesk-required-release'))
+          as Map<String, dynamic>;
+  if (response.containsKey('error')) {
+    throw StateError(response['error'] as String);
   }
-  final approved = await gFFI.dialogManager.show<bool>(
-    (setState, close, context) => CustomAlertDialog(
-      title: Text('DolphinDesk ${manifest.version}'),
-      content: Text(_text(
-        'A new version is available. Download it and restart DolphinDesk now?',
-        'نسخهٔ جدید آماده است. دانلود شود و DolphinDesk با نسخهٔ جدید دوباره اجرا شود؟',
-      )),
-      actions: [
-        dialogButton('Cancel', onPressed: () => close(false), isOutline: true),
-        dialogButton('Update', onPressed: () => close(true)),
-      ],
-      onCancel: () => close(false),
-    ),
-    tag: 'dolphindesk-update-consent',
-  );
-  if (approved == true && isMounted()) {
-    await _downloadAndLaunch(manifest, isMounted);
-  }
+  final uri = dolphinUpdateUri(response['metadata_url'] as String);
+  final arch = Abi.current() == Abi.windowsX64
+      ? 'x86_64'
+      : Abi.current() == Abi.windowsArm64
+          ? 'aarch64'
+          : 'x86';
+  return DolphinUpdateManifest.parse(
+      jsonEncode(response['release']), uri, arch);
 }
+
+Future<void> installRequiredDolphinDeskRelease(
+        DolphinUpdateManifest manifest, bool Function() isMounted) =>
+    _downloadAndLaunch(manifest, isMounted);
 
 Future<void> _downloadAndLaunch(
     DolphinUpdateManifest manifest, bool Function() isMounted) async {
@@ -246,9 +209,9 @@ Future<void> _downloadAndLaunch(
       await gFFI.dialogManager.show<void>(
         (setState, close, context) => CustomAlertDialog(
           title: Text(translate('Error')),
-          content: Text(_text(
-            'The update could not be applied. Your current version is still available.\n$error',
-            'به‌روزرسانی انجام نشد. نسخهٔ فعلی همچنان قابل استفاده است.\n$error',
+          content: Text(dolphinUpdateText(
+            'The update could not be applied. Retry the update to continue.\n$error',
+            'به‌روزرسانی انجام نشد. برای ادامه دوباره به‌روزرسانی را اجرا کنید.\n$error',
           )),
           actions: [dialogButton('Close', onPressed: close)],
           onCancel: close,

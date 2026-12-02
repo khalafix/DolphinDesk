@@ -15,7 +15,7 @@ import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
-import 'package:flutter_hbb/desktop/widgets/dolphindesk_update.dart';
+import 'package:flutter_hbb/desktop/widgets/full_news_pane.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -187,7 +187,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   buildRightPane(BuildContext context) {
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: ConnectionPage(),
+      child: isWindows && liteNewsUrl() != null
+          ? FullNewsPane(lang: liteLanguage(), child: ConnectionPage())
+          : ConnectionPage(),
     );
   }
 
@@ -705,8 +707,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
-    checkDolphinDeskUpdate(() => mounted).catchError(
-        (error) => debugPrint('DolphinDesk update check failed: $error'));
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();

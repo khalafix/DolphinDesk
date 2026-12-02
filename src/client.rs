@@ -388,6 +388,8 @@ impl Client {
         (i32, String),
     )> {
         debug_assert!(peer == interface.get_id());
+        #[cfg(target_os = "windows")]
+        crate::dolphindesk_update_policy::ensure_current().await?;
         interface.update_direct(None);
         interface.update_received(false);
         match Self::_start(peer, key, token, conn_type, interface.clone()).await {

@@ -247,6 +247,8 @@ pub async fn create_tcp_connection(
         }
         log::info!("wake up macos");
     }
+    #[cfg(target_os = "windows")]
+    crate::dolphindesk_update_policy::ensure_current().await?;
     Connection::start(
         addr,
         stream,

@@ -4,29 +4,30 @@
 
 ## رفتار به‌روزرسانی
 
-رابط اصلی ویندوز، در هر اجرا پس از سه ثانیه، `https://dolphindesk.ir/last-version` را دریافت می‌کند. این آدرس باید مستقیماً JSON برگرداند، نه صفحهٔ HTML یا redirect. بررسی نسخه با تنظیم موجود «بررسی به‌روزرسانی» خاموش می‌شود. خطای شبکه مانع اجرای برنامه نمی‌شود.
+رابط اصلی ویندوز قبل از نمایش صفحهٔ Lite یا Full، نسخه را از URL ثبت‌شده در موتور Rust بررسی می‌کند. پیش‌فرض آن `https://dolphindesk.ir/last-version` است. این آدرس باید مستقیماً JSON برگرداند، نه HTML یا redirect. در نسخهٔ اجباری، تنظیم «بررسی به‌روزرسانی» آن را خاموش نمی‌کند و خطای شبکه نیز اجازهٔ ورود نمی‌دهد.
 
-فقط نسخهٔ بالاتر پیشنهاد می‌شود. دانلود و اجرا نیازمند تأیید کاربر است. کاربر می‌تواند دانلود را لغو کند. اندازه و SHA-256 قبل از اجرا بررسی می‌شوند. فقط HTTPS، همان دامنه و پورت فایل اطلاعات نسخه و نام `dolphindesk.exe` پذیرفته می‌شود. اتصال HTTPS از تنظیمات گواهی عادی ویندوز/دارت استفاده می‌کند؛ گواهی نامعتبر پذیرفته نمی‌شود.
+اگر نسخهٔ بالاتر منتشر شده باشد، کاربر برای ادامه باید آپدیت کند یا خارج شود. دانلود با انتخاب کاربر شروع می‌شود؛ لغو آن برنامه را در صفحهٔ اجباری نگه می‌دارد. اندازه و SHA-256 قبل از اجرا بررسی می‌شوند. فقط HTTPS، همان دامنه و پورت اطلاعات نسخه و نام `dolphindesk.exe` پذیرفته می‌شود؛ گواهی TLS نامعتبر پذیرفته نمی‌شود.
 
 در حالت پرتابل، مسیر بستهٔ اصلی از launcher به برنامه داده می‌شود؛ فایل جدید ابتدا کنار همان بسته آماده می‌شود، سپس بعد از خروج برنامه جایگزین می‌شود و مجدداً اجرا می‌شود. در حالت نصب‌شده، بسته با `--update` و تأیید UAC ویندوز، نصب موجود را به‌روز می‌کند. موتور نصب فعلی مسئول راه‌اندازی مجدد نسخهٔ نصب‌شده است.
 
-هنگام باز بودن پنجره‌های اتصال یا مدیریت اتصال، آپدیت به اجرای بعدی موکول می‌شود. این بررسی محافظه‌کارانه است؛ پنجرهٔ اتصالِ باز ولی بدون نشست نیز می‌تواند آپدیت را عقب بیندازد. بررسی و تأیید مجدد قبل از تحویل به نصب‌کننده انجام می‌شود؛ شروع یک اتصال درست هم‌زمان با تحویل به نصب‌کننده قفل نشده است.
+موتور Windows قبل از شروع هر اتصال ورودی و خروجی هم نسخه را بررسی می‌کند. هنگام باز بودن پنجره‌های اتصال، نصب آپدیت ممکن نیست و ابتدا باید آن‌ها بسته شوند. نشست‌های برقرارشده در میانه قطع نمی‌شوند. جزئیات انتشار و محدودیت نسخه‌های قدیمی در [راهنمای انتشار آپدیت](DolphinDesk_Publish_Update.md) آمده است.
 
 ## ساخت برنامه
 
 ابتدا محیط ابزارها و Visual Studio را مطابق بخش محیط در راهنمای ساخت پروژه آماده کنید. Codegen بریج لازم نیست و نباید اجرا شود؛ این تغییر از API عمومی موجود بریج استفاده می‌کند.
 
 ```powershell
-$env:FLUTTER_BUILD_ARGS='--dart-define=DOLPHINDESK_LITE=true --dart-define=DOLPHINDESK_UPDATE_URL=https://dolphindesk.ir/last-version'
+$env:DOLPHINDESK_UPDATE_URL='https://dolphindesk.ir/lite-version'
+$env:FLUTTER_BUILD_ARGS='--dart-define=DOLPHINDESK_LITE=true'
 python .\build.py --portable --flutter --skip-portable-pack
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 ```
 
-برای رابط کامل، `DOLPHINDESK_LITE=true` را حذف کنید. آدرس پیش‌فرض همان `/last-version` است؛ برای غیرفعال‌کردن کامل قابلیت در یک ساخت، `--dart-define=DOLPHINDESK_UPDATE_URL=` بدهید. به‌روزرسان رسمی RustDesk در نسخهٔ ویندوز DolphinDesk غیرفعال است تا محصول با RustDesk جایگزین نشود.
+برای رابط کامل، `DOLPHINDESK_LITE=false` و `$env:DOLPHINDESK_UPDATE_URL='https://dolphindesk.ir/full-version'` را تنظیم و موتور را هم دوباره بسازید. URL خالی بررسی اجباری را غیرفعال نمی‌کند؛ موجب مسدودشدن ورود به‌علت تنظیم نامعتبر می‌شود. به‌روزرسان رسمی RustDesk برای DolphinDesk ویندوز غیرفعال است.
 
 نسخه‌ها را در `Cargo.toml` اصلی، `flutter/pubspec.yaml` و `libs/portable/Cargo.toml` هماهنگ افزایش دهید و فایل‌های lock مرتبط را نیز هماهنگ نگه دارید. نسخهٔ منتشرشده را با فایل متفاوت دوباره جایگزین نکنید؛ هر انتشار باید شمارهٔ بالاتر داشته باشد.
 
-نسخه‌های قبلی که این به‌روزرسان را ندارند، یک بار باید دستی جایگزین شوند. شمارهٔ نسخهٔ فعلی در این تغییر افزایش نیافته است؛ خروجی محلی آزمایشی است و برای انتشار عمومی بعدی باید شمارهٔ نسخه افزایش یابد.
+نسخه‌های قبلی که این به‌روزرسان اجباری را ندارند، یک بار باید جایگزین شوند. نسخهٔ این تغییر `1.5.2` است؛ انتشار JSON به‌تنهایی کد نسخهٔ نصب‌شدهٔ `1.5.1` را اجباری نمی‌کند.
 
 ## بسته‌بندی برای انتشار
 
@@ -34,7 +35,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
 ```powershell
 python -m pip install -r .\libs\portable\requirements.txt
-.\res\update\package_dolphindesk.ps1
+.\res\update\package_dolphindesk.ps1 -DownloadBaseUrl 'https://dolphindesk.ir/downloads/windows/lite'
 ```
 
 در صورت استفاده از محیط مجازی Python، مسیر مفسر آن را با `-Python '.\path\to\python.exe'` به اسکریپت بدهید. وابستگی `brotli` فقط برای بسته‌بندی است؛ دستگاه مشتری به Python نیاز ندارد.
@@ -43,7 +44,7 @@ python -m pip install -r .\libs\portable\requirements.txt
 
 ```text
 build/dolphindesk-release/latest.json
-build/dolphindesk-release/1.5.1/dolphindesk.exe
+build/dolphindesk-release/1.5.2/dolphindesk.exe
 ```
 
 فقط EXE را به مشتری بدهید. `latest.json` فایل سمت سرور است. اسکریپت فایل موجودِ همان نسخه را بازنویسی نمی‌کند. فایل موقت متادیتای packer را پس از ساخت به محتوای قبل برمی‌گرداند.
@@ -51,7 +52,7 @@ build/dolphindesk-release/1.5.1/dolphindesk.exe
 برای انتشار امضاشده، گواهی Code Signing معتبر و کلید خصوصی آن باید از certificate store کاربر جاری قابل استفاده باشد. `signtool.exe` از Windows SDK باید در PATH باشد یا مسیر کامل آن با پارامتر `-SignTool` داده شود:
 
 ```powershell
-.\res\update\package_dolphindesk.ps1 -CertificateThumbprint 'SHA1_CERTIFICATE_THUMBPRINT'
+.\res\update\package_dolphindesk.ps1 -CertificateThumbprint 'SHA1_CERTIFICATE_THUMBPRINT' -DownloadBaseUrl 'https://dolphindesk.ir/downloads/windows/lite'
 ```
 
 ابتدا EXE و DLLهای داخلی امضا و تأیید می‌شوند، سپس بسته ساخته و EXE نهایی امضا و تأیید می‌شود. اندازه و هش JSON پس از امضای نهایی محاسبه می‌شوند. اسکریپت رمز یا کلید خصوصی را در پروژه ذخیره نمی‌کند. برای گواهی سخت‌افزاری، provider گواهی باید به SignTool دسترسی بدهد.
@@ -75,22 +76,22 @@ $env:FLUTTER_BUILD_ARGS='--dart-define=DOLPHINDESK_LITE=true --dart-define=DOLPH
   "version": "1.5.2",
   "platform": "windows",
   "arch": "x86_64",
-  "url": "https://dolphindesk.ir/downloads/windows/1.5.2/dolphindesk.exe",
+  "url": "https://dolphindesk.ir/downloads/windows/lite/1.5.2/dolphindesk.exe",
   "size": 24000000,
   "sha256": "REPLACE_WITH_64_CHARACTER_SHA256_FROM_PACKAGING_SCRIPT"
 }
 ```
 
-برای نمونه در Nginx، اگر محتویات پوشهٔ خروجی در `/var/www/dolphindesk/releases/` بارگذاری شود:
+برای نمونهٔ Lite در Nginx، اگر محتویات پوشهٔ خروجی در `/var/www/dolphindesk/releases/lite/` بارگذاری شود:
 
 ```nginx
 location = /last-version {
-    alias /var/www/dolphindesk/releases/latest.json;
+    alias /var/www/dolphindesk/releases/lite/latest.json;
     default_type application/json;
     add_header Cache-Control "no-store";
 }
-location /downloads/windows/ {
-    alias /var/www/dolphindesk/releases/;
+location /downloads/windows/lite/ {
+    alias /var/www/dolphindesk/releases/lite/;
     default_type application/octet-stream;
 }
 ```

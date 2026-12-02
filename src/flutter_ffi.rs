@@ -2764,6 +2764,10 @@ pub fn main_get_printer_names() -> SyncReturn<String> {
 
 pub fn main_get_common(key: String) -> String {
     #[cfg(target_os = "windows")]
+    if key == "dolphindesk-required-release" {
+        return crate::dolphindesk_update_policy::release_status();
+    }
+    #[cfg(target_os = "windows")]
     if key == "dolphindesk-can-update" {
         return crate::platform::windows::dolphindesk_update::can_update().to_string();
     }
