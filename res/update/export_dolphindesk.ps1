@@ -45,7 +45,22 @@ try {
                 throw "Missing build tool: $required. Check the tool paths at the top of $PSCommandPath."
             }
         }
-        $env:Path = "C:\Program Files (x86)\Microsoft Visual Studio\Installer;$env:Path"
+        $gitDirectory = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source -Parent
+        # VsDevCmd expands inherited paths inside CMD's 8191-character limit.
+        $env:Path = @(
+            "$env:SystemRoot\System32",
+            $env:SystemRoot,
+            "$env:SystemRoot\System32\Wbem",
+            "$env:SystemRoot\System32\WindowsPowerShell\v1.0",
+            $gitDirectory,
+            (Split-Path $python -Parent),
+            'C:\Program Files (x86)\Microsoft Visual Studio\Installer'
+        ) -join ';'
+        foreach ($variable in @('INCLUDE', 'LIB', 'LIBPATH', 'EXTERNAL_INCLUDE',
+                '__VSCMD_PREINIT_PATH', '__VSCMD_PREINIT_INCLUDE', '__VSCMD_PREINIT_LIB',
+                '__VSCMD_PREINIT_LIBPATH', '__VSCMD_PREINIT_EXTERNAL_INCLUDE')) {
+            [Environment]::SetEnvironmentVariable($variable, $null, 'Process')
+        }
         $vcEnvironment = & cmd.exe /d /s /c "`"$devcmd`" -arch=amd64 -host_arch=amd64 >nul && set"
         if ($LASTEXITCODE -ne 0) { throw 'Visual Studio environment setup failed' }
         foreach ($line in $vcEnvironment) {
